@@ -674,3 +674,14 @@ select, input[type="date"] { padding: 10px 12px; border-radius: 12px; border: 1.
   flex: 1;
   overflow-y: auto;
 }
+
+.sidebar.collapsed .sidebar-footer {
+  padding: 12px 10px !important;
+}
+.sidebar.collapsed .sidebar-user,
+.sidebar.collapsed .nav-link.toggle,
+.sidebar.collapsed .nav-link.logout {
+  justify-content: center !important;
+  padding: 12px 0 !important;
+  gap: 0 !important;
+}
