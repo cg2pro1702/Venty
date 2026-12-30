@@ -1,26 +1,8 @@
-# Dependencias
 node_modules/
-
-# Builds
 dist/
 release/
-
-# Electron
 electron/
-
-# Variables de entorno
 .env
 .env.local
-
-# Archivos de sistema
 .DS_Store
 Thumbs.db
-desktop.ini
-
-# Logs
-*.log
-npm-debug.log*
-
-# IDE
-.vscode/
-.idea/
