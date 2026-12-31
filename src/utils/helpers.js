@@ -221,3 +221,37 @@ export const readProductsFromExcel = (file) => {
     reader.readAsArrayBuffer(file);
   });
 };
+
+// 🛠️ Exportar productos a Excel
+export const exportProductsToExcel = (products) => {
+  if (!products || products.length === 0) {
+    alert('No hay productos para exportar');
+    return;
+  }
+
+  // Transformar datos al formato de la plantilla
+  const exportData = products.map((p) => ({
+    'Nombre': p.name,
+    'Categoría': p.category,
+    'Precio': p.price,
+    'Stock': p.stock,
+    'Imagen': p.image || ''
+  }));
+
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.json_to_sheet(exportData);
+
+  // Ajustar ancho de columnas
+  ws['!cols'] = [
+    { wch: 25 }, // Nombre
+    { wch: 15 }, // Categoría
+    { wch: 10 }, // Precio
+    { wch: 10 }, // Stock
+    { wch: 30 }, // Imagen
+  ];
+
+  XLSX.utils.book_append_sheet(wb, ws, 'Productos');
+
+  const fecha = new Date().toISOString().split('T')[0];
+  XLSX.writeFile(wb, `Venty_Productos_${fecha}.xlsx`);
+};

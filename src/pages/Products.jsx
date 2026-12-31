@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '../context/StoreContext';
 import Modal from '../components/Modal';
-import { money, fileToDataURL, downloadProductTemplate, readProductsFromExcel } from '../utils/helpers';
+import { money, fileToDataURL, downloadProductTemplate, readProductsFromExcel, exportProductsToExcel } from '../utils/helpers';
 import { Plus, Search, Pencil, Trash2, Package, Image as ImageIcon, Upload, Download, AlertCircle, CheckCircle } from 'lucide-react';
 
 const emptyForm = { name: '', category: '', price: '', stock: '', image: '' };
@@ -139,6 +139,14 @@ export default function Products() {
         </div>
         {isAdmin && (
           <div style={{ display: 'flex', gap: '10px' }}>
+            <button 
+              className="btn btn-secondary" 
+              onClick={() => exportProductsToExcel(filtered)}
+              disabled={filtered.length === 0}
+              style={{ opacity: filtered.length === 0 ? 0.5 : 1 }}
+            >
+              <Download size={18} /> Exportar Excel
+            </button>
             <button className="btn btn-secondary" onClick={() => setImportModal(true)}>
               <Upload size={18} /> Importar Excel
             </button>
