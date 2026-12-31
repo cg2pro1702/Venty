@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '../context/StoreContext';
 import Modal from '../components/Modal';
-import { money, fileToDataURL } from '../utils/helpers';
-import { Plus, Search, Pencil, Trash2, Package, Image as ImageIcon } from 'lucide-react';
+import { money, fileToDataURL, downloadProductTemplate, readProductsFromExcel } from '../utils/helpers';
+import { Plus, Search, Pencil, Trash2, Package, Image as ImageIcon, Upload, Download, AlertCircle, CheckCircle } from 'lucide-react';
 
 const emptyForm = { name: '', category: '', price: '', stock: '', image: '' };
 
@@ -14,6 +14,12 @@ export default function Products() {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyForm);
+
+  // Estados para importación
+  const [importModal, setImportModal] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [importData, setImportData] = useState([]);
+  const [importErrors, setImportErrors] = useState([]);
 
   const filtered = useMemo(() => {
     return products.filter((p) => {
@@ -70,23 +76,79 @@ export default function Products() {
     }
   };
 
+  // ── Importación de Excel ──
+  const handleFileSelect = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      setImporting(true);
+      const products = await readProductsFromExcel(file);
+      
+      const errors = products.flatMap(p => p.errors);
+      setImportData(products);
+      setImportErrors(errors);
+    } catch (error) {
+      alert('❌ Error al leer el archivo: ' + error.message);
+    } finally {
+      setImporting(false);
+      e.target.value = '';
+    }
+  };
+
+  const confirmImport = async () => {
+    const validProducts = importData.filter(p => p.errors.length === 0);
+    
+    if (validProducts.length === 0) {
+      alert('No hay productos válidos para importar');
+      return;
+    }
+
+    try {
+      setImporting(true);
+      let imported = 0;
+      let failed = 0;
+
+      for (const product of validProducts) {
+        try {
+          await addProduct(product);
+          imported++;
+        } catch (error) {
+          console.error(`Error al importar ${product.name}:`, error);
+          failed++;
+        }
+      }
+
+      alert(`✅ Importación completada:\n\n${imported} productos importados\n${failed} productos fallaron\n${importErrors.length} productos con errores de validación`);
+      setImportModal(false);
+      setImportData([]);
+      setImportErrors([]);
+    } catch (error) {
+      alert('❌ Error durante la importación: ' + error.message);
+    } finally {
+      setImporting(false);
+    }
+  };
+
   return (
     <div className="page">
-      {/* Header */}
       <header className="page-header">
         <div>
           <h1>Productos</h1>
           <p className="muted">{products.length} productos registrados</p>
         </div>
-        {/* 🛡️ Solo admin puede crear productos */}
         {isAdmin && (
-          <button className="btn btn-primary" onClick={openNew}>
-            <Plus size={18} /> Nuevo producto
-          </button>
+          <div style={{ display: 'flex', gap: '10px' }}>
+            <button className="btn btn-secondary" onClick={() => setImportModal(true)}>
+              <Upload size={18} /> Importar Excel
+            </button>
+            <button className="btn btn-primary" onClick={openNew}>
+              <Plus size={18} /> Nuevo producto
+            </button>
+          </div>
         )}
       </header>
 
-      {/* Barra de herramientas (Búsqueda y Filtro) */}
       <div className="toolbar">
         <div className="search-box">
           <Search size={16} />
@@ -104,7 +166,6 @@ export default function Products() {
         </select>
       </div>
 
-      {/* Grid de Productos o Estado Vacío */}
       {filtered.length === 0 ? (
         <div className="empty-state">
           <Package size={48} />
@@ -128,7 +189,6 @@ export default function Products() {
                 <span className={`stock-badge ${p.stock === 0 ? 'out' : p.stock <= config.lowStock ? 'low' : 'ok'}`}>
                   {p.stock === 0 ? 'Agotado' : `Stock: ${p.stock}`}
                 </span>
-                {/* 🛡️ Solo admin puede editar/eliminar productos */}
                 {isAdmin && (
                   <div className="card-actions">
                     <button className="icon-btn" onClick={() => openEdit(p)} title="Editar">
@@ -242,6 +302,159 @@ export default function Products() {
               </button>
             </div>
           </form>
+        </Modal>
+      )}
+
+      {/* 🆕 Modal de Importación de Excel */}
+      {importModal && (
+        <Modal
+          title="Importar productos desde Excel"
+          onClose={() => {
+            setImportModal(false);
+            setImportData([]);
+            setImportErrors([]);
+          }}
+          width={600}
+        >
+          <div style={{ padding: '10px 0' }}>
+            {/* Paso 1: Descargar plantilla */}
+            <div style={{ marginBottom: '20px' }}>
+              <h4 style={{ marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Download size={18} /> Paso 1: Descargar plantilla
+              </h4>
+              <p className="muted" style={{ fontSize: '13px', marginBottom: '12px' }}>
+                Descargá la plantilla de ejemplo para ver el formato correcto.
+              </p>
+              <button
+                className="btn btn-secondary"
+                onClick={downloadProductTemplate}
+                style={{ width: '100%', justifyContent: 'center' }}
+              >
+                <Download size={16} /> Descargar plantilla de ejemplo
+              </button>
+            </div>
+
+            {/* Paso 2: Subir archivo */}
+            <div style={{ marginBottom: '20px' }}>
+              <h4 style={{ marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Upload size={18} /> Paso 2: Seleccionar archivo
+              </h4>
+              <p className="muted" style={{ fontSize: '13px', marginBottom: '12px' }}>
+                Seleccioná el archivo Excel (.xlsx) con los productos a importar.
+              </p>
+              <label
+                className="btn btn-ghost"
+                style={{
+                  width: '100%',
+                  justifyContent: 'center',
+                  cursor: importing ? 'not-allowed' : 'pointer',
+                  opacity: importing ? 0.5 : 1
+                }}
+              >
+                <Upload size={16} />
+                {importing ? 'Procesando...' : 'Seleccionar archivo Excel'}
+                <input
+                  type="file"
+                  accept=".xlsx,.xls"
+                  hidden
+                  onChange={handleFileSelect}
+                  disabled={importing}
+                />
+              </label>
+            </div>
+
+            {/* Paso 3: Vista previa y confirmación */}
+            {importData.length > 0 && (
+              <div>
+                <h4 style={{ marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <CheckCircle size={18} style={{ color: '#00B894' }} /> Paso 3: Vista previa
+                </h4>
+                
+                {importErrors.length > 0 && (
+                  <div style={{
+                    background: '#FFE5E5',
+                    border: '1px solid #FF6B6B',
+                    borderRadius: '10px',
+                    padding: '12px',
+                    marginBottom: '12px'
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+                      <AlertCircle size={18} style={{ color: '#D63031' }} />
+                      <strong style={{ color: '#D63031' }}>
+                        {importErrors.length} producto(s) con errores
+                      </strong>
+                    </div>
+                    <ul style={{ margin: 0, paddingLeft: '20px', fontSize: '12px', color: '#D63031' }}>
+                      {importErrors.slice(0, 5).map((err, i) => (
+                        <li key={i}>{err}</li>
+                      ))}
+                      {importErrors.length > 5 && (
+                        <li>...y {importErrors.length - 5} errores más</li>
+                      )}
+                    </ul>
+                  </div>
+                )}
+
+                <div style={{
+                  background: '#F8F9FA',
+                  borderRadius: '10px',
+                  padding: '12px',
+                  maxHeight: '200px',
+                  overflowY: 'auto'
+                }}>
+                  <table className="table" style={{ fontSize: '12px' }}>
+                    <thead>
+                      <tr>
+                        <th>Nombre</th>
+                        <th>Categoría</th>
+                        <th>Precio</th>
+                        <th>Stock</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {importData
+                        .filter(p => p.errors.length === 0)
+                        .slice(0, 10)
+                        .map((p, i) => (
+                          <tr key={i}>
+                            <td>{p.name}</td>
+                            <td>{p.category}</td>
+                            <td>{money(p.price, config.currency)}</td>
+                            <td>{p.stock}</td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                  {importData.filter(p => p.errors.length === 0).length > 10 && (
+                    <p className="muted" style={{ fontSize: '12px', textAlign: 'center', marginTop: '8px' }}>
+                      ...y {importData.filter(p => p.errors.length === 0).length - 10} productos más
+                    </p>
+                  )}
+                </div>
+
+                <div className="form-actions" style={{ marginTop: '16px' }}>
+                  <button
+                    className="btn btn-ghost"
+                    onClick={() => {
+                      setImportModal(false);
+                      setImportData([]);
+                      setImportErrors([]);
+                    }}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    className="btn btn-primary"
+                    onClick={confirmImport}
+                    disabled={importing}
+                  >
+                    <Upload size={16} />
+                    {importing ? 'Importando...' : `Importar ${importData.filter(p => p.errors.length === 0).length} productos`}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </Modal>
       )}
     </div>

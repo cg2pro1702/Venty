@@ -133,3 +133,91 @@ export const exportSalesToExcel = (sales, config) => {
   const fecha = new Date().toISOString().split('T')[0];
   XLSX.writeFile(wb, `Venty_Ventas_${fecha}.xlsx`);
 };
+
+// 🛠️ Descargar plantilla de Excel para importar productos
+export const downloadProductTemplate = () => {
+  // Datos de ejemplo (primera fila después del header)
+  const templateData = [
+    {
+      'Nombre': 'Café americano',
+      'Categoría': 'Bebidas',
+      'Precio': 1500,
+      'Stock': 50,
+      'Imagen': '' // Opcional: URL o dejar vacío
+    },
+    {
+      'Nombre': 'Medialunas',
+      'Categoría': 'Panadería',
+      'Precio': 800,
+      'Stock': 30,
+      'Imagen': ''
+    }
+  ];
+
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.json_to_sheet(templateData);
+
+  // Ajustar ancho de columnas
+  ws['!cols'] = [
+    { wch: 25 }, // Nombre
+    { wch: 15 }, // Categoría
+    { wch: 10 }, // Precio
+    { wch: 10 }, // Stock
+    { wch: 30 }, // Imagen
+  ];
+
+  XLSX.utils.book_append_sheet(wb, ws, 'Plantilla');
+  XLSX.writeFile(wb, 'Venty_Plantilla_Productos.xlsx');
+};
+
+// 🛠️ Leer archivo Excel y devolver array de productos
+export const readProductsFromExcel = (file) => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    
+    reader.onload = (e) => {
+      try {
+        const data = new Uint8Array(e.target.result);
+        const workbook = XLSX.read(data, { type: 'array' });
+        
+        // Leer la primera hoja
+        const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+        const jsonData = XLSX.utils.sheet_to_json(firstSheet);
+
+        // Validar y transformar
+        const products = jsonData.map((row, index) => {
+          const errors = [];
+          
+          if (!row['Nombre'] || typeof row['Nombre'] !== 'string') {
+            errors.push(`Fila ${index + 2}: Nombre es obligatorio`);
+          }
+          if (!row['Categoría'] || typeof row['Categoría'] !== 'string') {
+            errors.push(`Fila ${index + 2}: Categoría es obligatoria`);
+          }
+          if (typeof row['Precio'] !== 'number' || row['Precio'] < 0) {
+            errors.push(`Fila ${index + 2}: Precio debe ser un número válido`);
+          }
+          if (typeof row['Stock'] !== 'number' || row['Stock'] < 0) {
+            errors.push(`Fila ${index + 2}: Stock debe ser un número válido`);
+          }
+
+          return {
+            name: String(row['Nombre'] || '').trim(),
+            category: String(row['Categoría'] || '').trim(),
+            price: parseFloat(row['Precio']) || 0,
+            stock: parseInt(row['Stock']) || 0,
+            image: String(row['Imagen'] || '').trim(),
+            errors
+          };
+        });
+
+        resolve(products);
+      } catch (error) {
+        reject(new Error('Error al leer el archivo: ' + error.message));
+      }
+    };
+
+    reader.onerror = () => reject(new Error('Error al leer el archivo'));
+    reader.readAsArrayBuffer(file);
+  });
+};
